@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.4.0 - 2026-11-30
+
+### Added
+
+* Two more trust domains, health and infra, with their keys in BRIDGE_KEY_HEALTH and BRIDGE_KEY_INFRA. The bridge serves five domains, keeps the conversations of each apart, and does not start when two of the five share a key.
+
 ## v0.3.6 - 2026-11-30
 
 ### Fixed
