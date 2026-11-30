@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.4.1 - 2026-11-30
+
+### Fixed
+
+* Dependency updates: chore(node): lock file maintenance (#29)
+
 ## v0.4.0 - 2026-11-30
 
 ### Added
