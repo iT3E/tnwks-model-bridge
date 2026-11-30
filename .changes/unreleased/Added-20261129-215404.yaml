@@ -1,0 +1,3 @@
+kind: Added
+body: Two more trust domains, health and infra, with their keys in BRIDGE_KEY_HEALTH and BRIDGE_KEY_INFRA. The bridge serves five domains, keeps the conversations of each apart, and does not start when two of the five share a key.
+time: 2026-11-29T21:54:04.294583407-08:00

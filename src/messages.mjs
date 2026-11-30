@@ -8,6 +8,8 @@ export const DOMAINS = {
   main: "BRIDGE_KEY_MAIN",
   finance: "BRIDGE_KEY_FINANCE",
   workflows: "BRIDGE_KEY_WORKFLOWS",
+  health: "BRIDGE_KEY_HEALTH",
+  infra: "BRIDGE_KEY_INFRA",
 };
 
 // A key shorter than this is refused at start.
