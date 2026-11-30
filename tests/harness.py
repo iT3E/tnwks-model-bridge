@@ -37,6 +37,8 @@ KEYS = {
     "main": "fake-bridge-key-main-" + secrets.token_hex(12),
     "finance": "fake-bridge-key-finance-" + secrets.token_hex(12),
     "workflows": "fake-bridge-key-workflows-" + secrets.token_hex(12),
+    "health": "fake-bridge-key-health-" + secrets.token_hex(12),
+    "infra": "fake-bridge-key-infra-" + secrets.token_hex(12),
 }
 GATEWAY_MASTER_KEY = "sk-fake-gateway-" + secrets.token_hex(12)
 # A proxy address where nothing listens: a call of the engine to any host
@@ -88,6 +90,8 @@ class Bridge:
             "BRIDGE_KEY_MAIN": KEYS["main"],
             "BRIDGE_KEY_FINANCE": KEYS["finance"],
             "BRIDGE_KEY_WORKFLOWS": KEYS["workflows"],
+            "BRIDGE_KEY_HEALTH": KEYS["health"],
+            "BRIDGE_KEY_INFRA": KEYS["infra"],
             "BRIDGE_MAX_CONVERSATIONS": str(self.max_conversations),
             "BRIDGE_CALL_SECONDS": "90",
             "ANTHROPIC_BASE_URL": upstream,
@@ -213,15 +217,18 @@ class Rig:
         )
         self.procs.append(b.proc)
 
-    def spawn(self, name, max_conversations=4, **env):
-        """One more bridge, of the same image or source, for one test."""
+    def spawn(self, name, max_conversations=4, wait=True, **env):
+        """One more bridge, of the same image or source, for one test. With
+        `wait=False` it does not wait for the bridge to answer, for a bridge
+        that must not start."""
         b = Bridge(self, name, max_conversations, env)
         self.extras[name] = b
         if self.mode == "container":
             self._start_bridge_container(b)
         else:
             self._start_bridge_process(b)
-        wait_http(b.port)
+        if wait:
+            wait_http(b.port)
         return b
 
     def _start_containers(self):

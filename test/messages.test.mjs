@@ -22,6 +22,13 @@ import {
 
 const KEY_MAIN = "test-key-main-0000000000000000000000";
 const KEY_FINANCE = "test-key-finance-000000000000000000000";
+const FIVE = {
+  BRIDGE_KEY_MAIN: KEY_MAIN,
+  BRIDGE_KEY_FINANCE: KEY_FINANCE,
+  BRIDGE_KEY_WORKFLOWS: "test-key-workflows-0000000000000000000",
+  BRIDGE_KEY_HEALTH: "test-key-health-00000000000000000000000",
+  BRIDGE_KEY_INFRA: "test-key-infra-000000000000000000000000",
+};
 
 test("a key of each trust domain, from the environment", () => {
   const keys = loadKeys({ BRIDGE_KEY_MAIN: KEY_MAIN, BRIDGE_KEY_FINANCE: KEY_FINANCE });
@@ -31,6 +38,27 @@ test("a key of each trust domain, from the environment", () => {
   );
   assert.equal(domainOf(keys, KEY_MAIN), "main");
   assert.equal(domainOf(keys, KEY_FINANCE), "finance");
+});
+
+test("the five trust domains, each with its own key", () => {
+  const keys = loadKeys(FIVE);
+  assert.deepEqual(
+    keys.map((k) => k.domain),
+    ["main", "finance", "workflows", "health", "infra"],
+  );
+  for (const [name, value] of Object.entries(FIVE)) {
+    assert.equal(domainOf(keys, value), name.replace("BRIDGE_KEY_", "").toLowerCase());
+  }
+});
+
+test("two of the five domains on one key stop the start", () => {
+  const names = Object.keys(FIVE);
+  for (let i = 0; i < names.length; i++) {
+    for (let j = i + 1; j < names.length; j++) {
+      const env = { ...FIVE, [names[j]]: FIVE[names[i]] };
+      assert.throws(() => loadKeys(env), /same key/, `${names[i]} and ${names[j]}`);
+    }
+  }
 });
 
 test("no key, a wrong key or a part of a key has no trust domain", () => {

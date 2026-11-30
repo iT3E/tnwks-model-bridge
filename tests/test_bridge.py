@@ -859,6 +859,55 @@ class BridgeTest(unittest.TestCase):
         )
         self.assertEqual((by["seven_day"]["status"], by["seven_day"]["utilization"]), ("allowed", 0.2))
 
+    def test_26_five_keys_each_with_its_own_conversations(self):
+        """The bridge serves the five trust domains. The same first call with
+        each key starts a conversation of that domain, and a call of one key
+        never goes on with the conversation of another key."""
+        domains = ["main", "finance", "workflows", "health", "infra"]
+        listening = [l for l in self.main.log_lines() if l.get("event") == "listening"]
+        self.assertEqual(listening[0]["domains"], domains)
+        echo = mark("FIVE")
+        start = [user(f"TOOL=get_weather ECHO={echo}")]
+        first = {}
+        for domain in domains:
+            res = call(self.main.port, body(start), key=KEYS[domain])
+            first[domain] = (res.conversation, self.ok(res, "new"))
+        self.assertEqual(len({c for c, _ in first.values()}), len(domains), first)
+        lines = [l for l in self.main.log_lines() if l.get("event") == "call"]
+        for domain, (conversation, _) in first.items():
+            self.assertEqual({l["domain"] for l in lines if l.get("conversation") == conversation}, {domain})
+
+        # Each key sends the history of the infra answer. Only infra goes on
+        # with that conversation; each other key rebuilds one of its own.
+        infra_conversation, msg = first["infra"]
+        history = start + [{"role": "assistant", "content": msg["content"]}, results_for(msg)]
+        for domain in ["main", "finance", "workflows", "health"]:
+            with self.subTest(domain):
+                res = call(self.main.port, body(history), key=KEYS[domain])
+                self.ok(res, "rebuilt")
+                self.assertNotIn(res.conversation, [c for c, _ in first.values()])
+        res = call(self.main.port, body(history), key=KEYS["infra"])
+        self.ok(res, "matched")
+        self.assertEqual(res.conversation, infra_conversation)
+
+    def test_27_a_key_of_two_domains_stops_the_start(self):
+        """A bridge whose health and infra keys, or infra and main keys, are
+        the same does not start: it logs the two domains, never the key, and
+        exits 2 before it listens."""
+        cases = {
+            "health-infra": {"BRIDGE_KEY_INFRA": KEYS["health"]},
+            "main-infra": {"BRIDGE_KEY_INFRA": KEYS["main"]},
+        }
+        for name, env in cases.items():
+            with self.subTest(name):
+                bridge = self.rig.spawn(f"shared-{name}", wait=False, **env)
+                self.assertEqual(bridge.wait_exit(60), 2)
+                lines = bridge.log_lines()
+                self.assertEqual([l["event"] for l in lines], ["config_error"], lines)
+                self.assertIn("have the same key", lines[0]["error"])
+                for domain in name.split("-"):
+                    self.assertIn(domain, lines[0]["error"])
+
     def test_99_no_marker_text_in_the_log(self):
         """The log of each bridge holds no text of a conversation and no key:
         none of the marker texts of the tests above, and no fake key."""
