@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.4.4 - 2026-12-02
+
+### Fixed
+
+* A rebuilt call names each earlier tool call in its history text as the engine has the tool (mcp__client__<name>), not by the bare name of the caller. A model that copied the bare name from the history called a tool that the engine did not have, so the engine answered it itself and called the model again with no caller. The conversation then ended as an orphan model call, and the next call of the caller was rebuilt again, with the whole context written to the cache each time. A rebuilt conversation now goes on with its tool calls.
+
 ## v0.4.3 - 2026-12-02
 
 ### Fixed
