@@ -1,3 +1,0 @@
-kind: Fixed
-body: A call whose last answer has the tool_use ids of a live conversation goes on with it only when its history is the one that the conversation expects. A caller that compacted its history in a tool round used to go on with the engine of the long history, so its context never got smaller; that call is now rebuilt from the short history, and the rebuild line has closed history_changed. A conversation that ends with a tool call that waits now interrupts its engine first, so the engine no longer calls the model one more time with the whole history.
-time: 2026-12-02T07:30:00.000000+00:00
