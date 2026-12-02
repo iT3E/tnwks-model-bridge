@@ -86,8 +86,12 @@ A gateway entry for a trust domain:
   the idle time, an eviction or a restart) starts a new engine. The history
   goes in as one text: a JSON list with one part on each line, and each
   part a list of JSON strings (role, kind, content). A line in a tool result
-  stays inside its quoted string. The structure of the earlier tool calls,
-  thinking blocks and images is lost.
+  stays inside its quoted string. An earlier tool call names its tool as the
+  engine has it (`mcp__client__<name>`), so a model that copies the name
+  from the history calls a tool of the engine. With the bare name of the
+  caller, the engine answered that tool call itself, and the conversation
+  ended as an orphan model call after each rebuild. The structure of the
+  earlier tool calls, thinking blocks and images is lost.
 - **What it does not carry.** The engine sets its own cache marks, and the
   API takes four at the most, so the bridge removes the marks of the caller.
   It drops each top-level field but `model`, `messages`, `system`, `tools`,
