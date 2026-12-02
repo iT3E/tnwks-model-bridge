@@ -653,7 +653,7 @@ export class Conversation {
     const results = input.filter((b) => b?.type === "tool_result");
     const carried = input.filter((b) => b?.type === "text" || b?.type === "image" || b?.type === "document");
     const past = [...body.messages.slice(0, cut), ...(results.length ? [{ role: "user", content: results }] : [])];
-    this.push([{ type: "text", text: historyText(past) }, ...carried]);
+    this.push([{ type: "text", text: historyText(past, PREFIX) }, ...carried]);
   }
 
   // A later call with another effort: the engine takes it for the next

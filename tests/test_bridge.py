@@ -946,6 +946,36 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(len(self.records_with(summary)), 1)
         self.assertEqual(len(self.records_with(long_text)), 1)
 
+    def test_29_a_rebuilt_history_names_each_tool_as_the_engine_has_it(self):
+        """A rebuilt history names an earlier tool call by the name of the
+        tool that the engine is offered (`mcp__client__<name>`), not by the
+        bare name of the caller. A model that copies a name from the history
+        then calls a tool that the engine has, so the engine does not answer
+        that call itself."""
+        echo = mark("NAMES")
+        history = [
+            user(f"first ECHO={echo}"),
+            {
+                "role": "assistant",
+                "content": [{"type": "tool_use", "id": "toolu_never_seen_29", "name": "get_weather", "input": {"q": "x"}}],
+            },
+            {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_never_seen_29", "content": "sunny"}]},
+            {"role": "assistant", "content": [{"type": "text", "text": "It is sunny."}]},
+            user("And tomorrow?"),
+        ]
+        res = call(self.main.port, body(history), key=KEYS["main"])
+        self.ok(res, "rebuilt")
+        records = self.records_with(echo)
+        self.assertEqual(len(records), 1, records)
+        self.assertIn("mcp__client__get_weather", records[0]["tools"])
+        texts = [t for t in records[0]["user_texts"] if HISTORY_INTRO in t]
+        self.assertEqual(len(texts), 1, texts)
+        start = texts[0].index("[", texts[0].index(HISTORY_INTRO))
+        parts, _ = json.JSONDecoder().raw_decode(texts[0][start:])
+        calls = [p for p in parts if p[:2] == ["assistant", "tool_use"]]
+        self.assertEqual([p[3] for p in calls], ["mcp__client__get_weather"])
+        self.assertNotIn("get_weather", [p[3] for p in parts if p[1] == "tool_use"])
+
     def test_99_no_marker_text_in_the_log(self):
         """The log of each bridge holds no text of a conversation and no key:
         none of the marker texts of the tests above, and no fake key."""

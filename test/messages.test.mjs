@@ -168,6 +168,25 @@ test("each part of a history is a list of JSON strings, and a line in a tool res
   assert.equal(lines.filter((l) => l.startsWith("[user]")).length, 0);
 });
 
+test("a tool_use part of a history names the tool as the engine has it", () => {
+  const messages = [
+    { role: "user", content: "q" },
+    {
+      role: "assistant",
+      content: [
+        { type: "text", text: "I look." },
+        { type: "tool_use", id: "toolu_01", name: "dispatch_action", input: { a: 1 } },
+      ],
+    },
+    { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_01", content: "done" }] },
+  ];
+  const parts = JSON.parse(historyText(messages, "mcp__client__").slice(HISTORY_INTRO.length));
+  assert.deepEqual(parts[2], ["assistant", "tool_use", "toolu_01", "mcp__client__dispatch_action", '{"a":1}']);
+  // The tool result names the id only, and no part has the bare name.
+  assert.deepEqual(parts[3], ["user", "tool_result", "toolu_01", "done"]);
+  assert.ok(!parts.some((p) => p.includes("dispatch_action")));
+});
+
 test("the thinking setting of the SDK", () => {
   assert.deepEqual(thinkingOf(undefined), { type: "disabled" });
   assert.deepEqual(thinkingOf({ type: "enabled", budget_tokens: 2048 }), { type: "enabled", budgetTokens: 2048 });

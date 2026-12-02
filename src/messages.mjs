@@ -280,15 +280,24 @@ export const HISTORY_INTRO =
 // The history of a conversation as one text, for an engine that starts
 // late. Each part is a list of JSON strings, one part on each line. JSON
 // quotes and escapes each value, so a line in a tool result stays inside its
-// string and can not start a part of its own.
-export function historyText(messages) {
+// string and can not start a part of its own. A tool_use part names its tool
+// with `prefix` before the name of the caller: the name of the tool that the
+// engine is offered. A model that copies a name from the history then calls
+// a tool that the engine has.
+export function historyText(messages, prefix = "") {
   const parts = [];
   for (const m of messages) {
     const role = m?.role === "assistant" ? "assistant" : "user";
     for (const b of blocksOf(m)) {
       if (b?.type === "text") parts.push([role, "text", String(b.text ?? "")]);
       else if (b?.type === "tool_use")
-        parts.push([role, "tool_use", String(b.id ?? ""), String(b.name ?? ""), JSON.stringify(b.input ?? {})]);
+        parts.push([
+          role,
+          "tool_use",
+          String(b.id ?? ""),
+          prefix + String(b.name ?? ""),
+          JSON.stringify(b.input ?? {}),
+        ]);
       else if (b?.type === "tool_result")
         parts.push([
           role,
