@@ -908,6 +908,44 @@ class BridgeTest(unittest.TestCase):
                 for domain in name.split("-"):
                     self.assertIn(domain, lines[0]["error"])
 
+    def test_28_a_history_compacted_in_a_tool_round_is_rebuilt(self):
+        """A caller compacts its history in a tool round: a summary in place
+        of the earlier messages, then the last answer with its tool_use ids
+        and the tool results. The ids are those of the live conversation, but
+        its engine holds the long history. The call is rebuilt from the short
+        history, and the old conversation ends."""
+        # The model echoes the ECHO word into its tool call, which the caller
+        # keeps; the other word is only in the history that the caller dropped.
+        long_text = mark("LONG-HISTORY")
+        start = [user(f"TOOL=get_weather ECHO={mark('ROUND')} {long_text}")]
+        first = call(self.main.port, body(start), key=KEYS["main"])
+        msg = self.ok(first, "new")
+        self.assertEqual(msg["stop_reason"], "tool_use")
+
+        summary = mark("SUMMARY")
+        compacted = [
+            user(f"The summary of the conversation so far: ECHO={summary}"),
+            {"role": "assistant", "content": msg["content"]},
+            results_for(msg, mark("RESULT")),
+        ]
+        second = call(self.main.port, body(compacted), key=KEYS["main"])
+        self.ok(second, "rebuilt")
+        self.assertNotEqual(second.conversation, first.conversation)
+        self.assertEqual(self.ended(self.main, first.conversation), ["history_changed"])
+
+        rebuild = [
+            l
+            for l in self.main.log_lines()
+            if l.get("event") == "rebuild" and l.get("conversation") == second.conversation
+        ]
+        self.assertEqual(len(rebuild), 1, rebuild)
+        self.assertEqual(rebuild[0]["closed"], "history_changed")
+        self.assertEqual(rebuild[0]["diff"]["message"], 0)
+        # The model got the short history. The long one went to it once only:
+        # the old engine makes no model call of its own as it ends.
+        self.assertEqual(len(self.records_with(summary)), 1)
+        self.assertEqual(len(self.records_with(long_text)), 1)
+
     def test_99_no_marker_text_in_the_log(self):
         """The log of each bridge holds no text of a conversation and no key:
         none of the marker texts of the tests above, and no fake key."""

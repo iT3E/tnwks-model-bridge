@@ -36,6 +36,8 @@ const SERVER = "client";
 // so a reader of the log sees that the values still hold.
 const PLAN_REPEAT_MS = 30 * 60 * 1000;
 const PREFIX = `mcp__${SERVER}__`;
+// The longest wait for an interrupt of the engine as a conversation ends.
+const CLOSE_GRACE_MS = 5000;
 
 // The environment variables that an engine process gets from the bridge.
 // The bridge keys are not in the list, so an engine never holds them.
@@ -193,7 +195,7 @@ export class Registry {
   // The live conversation of a call in its trust domain, or null. First by
   // the tool_use ids of the last answer, then by the hash of the model, the
   // system prompt and the history. A match needs the same model and system
-  // prompt as the conversation has.
+  // prompt as the conversation has, and the history that it expects.
   //
   // For a call with a history and no match, it puts the reason of the miss
   // in `miss` (see `explainMiss`), before it closes a conversation.
@@ -201,12 +203,17 @@ export class Registry {
     const domain = this.domain(domainName);
     const at = lastAssistant(body.messages);
     if (at < 0) return null;
+    const history = body.messages.slice(0, at + 1);
     let conversation = null;
+    let byToolUse = false;
     for (const id of lastToolUseIds(body.messages)) {
       conversation = domain.byToolUse.get(id) || null;
-      if (conversation) break;
+      if (conversation) {
+        byToolUse = true;
+        break;
+      }
     }
-    const key = historyKey(body.model, body.system, body.messages.slice(0, at + 1));
+    const key = historyKey(body.model, body.system, history);
     if (!conversation) conversation = domain.byHistory.get(key) || null;
     const missed = (closed) => {
       Object.assign(miss, this.explainMiss(domainName, body), { closed });
@@ -217,6 +224,12 @@ export class Registry {
     if (conversation.orphaned) return missed("orphan_model_call");
     if (conversation.model !== body.model || conversation.systemHash !== sha(systemText(body.system)))
       return missed("system_or_model_changed");
+    // The tool_use ids of the last answer are not enough. A caller that
+    // compacts its history in a tool round keeps that answer and its ids,
+    // but sends a shorter history. The engine still holds the long one, so
+    // going on would undo the compaction: the context keeps its size and the
+    // caller compacts again and again for nothing.
+    if (byToolUse && shapeDiff(conversation.expected(), history)) return missed("history_changed");
     const answered = newInput(body.messages).some((b) => b?.type === "tool_result");
     if (conversation.unanswered() && !answered) return missed("tool_results_missing");
     const names = new Set((body.tools || []).map((t) => t.name));
@@ -412,6 +425,9 @@ export class Conversation {
   async pump() {
     try {
       for await (const msg of this.query) {
+        // An ended conversation waits for the interrupt of its engine
+        // (close): what the engine still says then goes nowhere.
+        if (this.closed) continue;
         this.touched = Date.now();
         if (msg.type === "stream_event") {
           if (!msg.parent_tool_use_id) this.onEvent(msg.event);
@@ -681,14 +697,36 @@ export class Conversation {
     this.registry.all.delete(this);
     for (const [id, c] of this.domain.byToolUse) if (c === this) this.domain.byToolUse.delete(id);
     for (const [key, c] of this.domain.byHistory) if (c === this) this.domain.byHistory.delete(key);
+    // Interrupt the turn before the engine stops. An engine that loses a
+    // tool call that waits marks it as interrupted and calls the model
+    // again, with the whole history, for no caller. An interrupt ends the
+    // turn with no model call; the engine stops when it answers, or after
+    // CLOSE_GRACE_MS at the most. The tool calls that wait get their error
+    // only then: an error that reached the engine before the interrupt
+    // would start that model call.
+    const query = this.query;
+    const calls = [...this.calls.values()];
+    const stop = () => {
+      for (const call of calls)
+        call.resolve?.({ content: [{ type: "text", text: "bridge: the conversation ended" }], isError: true });
+      try {
+        query.close?.();
+      } catch {
+        // The engine is gone already.
+      }
+    };
+    if (this.calls.size && query.interrupt) {
+      const timer = setTimeout(stop, CLOSE_GRACE_MS);
+      timer.unref?.();
+      Promise.resolve()
+        .then(() => query.interrupt())
+        .catch(() => {})
+        .finally(() => {
+          clearTimeout(timer);
+          stop();
+        });
+    } else stop();
     this.inbox.close();
-    try {
-      this.query.close?.();
-    } catch {
-      // The engine is gone already.
-    }
-    for (const call of this.calls.values())
-      call.resolve?.({ content: [{ type: "text", text: "bridge: the conversation ended" }], isError: true });
     const sink = this.sink;
     this.sink = null;
     sink?.fail(502, `bridge: the conversation ended (${reason})`);
