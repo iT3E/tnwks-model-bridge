@@ -56,7 +56,18 @@ A gateway entry for a trust domain:
 - **The match.** A call goes on with a live conversation when the tool_use
   ids of its last answer are those of that conversation, or else when the
   hash of the model, the system prompt and the history is the same. A call
-  with a different model or system prompt starts a new conversation.
+  with a different model or system prompt starts a new conversation. A
+  match by the tool_use ids also needs the history that the conversation
+  expects: a caller that compacted its history in a tool round keeps the
+  last answer and its ids, and its call is rebuilt from the short history
+  (`closed: history_changed`), so the engine does not keep the long one.
+- **The end of a conversation.** When a conversation ends with a tool call
+  that waits (a changed history, the idle time, an eviction), the bridge
+  interrupts the engine's turn first. It gives the waiting tool call its
+  error and stops the engine when the interrupt answers, or after 5 s (the
+  SDK then takes a few seconds more to end the process). Without the interrupt, the engine marks the tool call
+  as interrupted and calls the model again with the whole history, for no
+  caller.
 - **The engine.** Each live conversation is one engine process of the SDK.
   It gets the system prompt and the tools of the caller, and nothing of its
   own: `tools: []`, `settingSources: []`, `skills: []`, no hooks,
@@ -192,7 +203,8 @@ the caller), `kind` and `got` (`text`, `tool_use`, `tool_result`, `role`,
 `missing`, `extra` or `none`), and `common` (the count of messages before
 it that are the same); null when they are the same. `closed` is the reason
 when the match found a conversation and ended it (for example
-`tools_changed`). Positions and kinds only.
+`tools_changed`, or `history_changed` for a match by the tool_use ids with
+another history). Positions and kinds only.
 
 The log never holds a text of a
 conversation, a header or a key: the test in CI checks it with marker
