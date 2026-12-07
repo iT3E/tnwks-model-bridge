@@ -1,5 +1,5 @@
 # Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
-_commit: v0.13.2
+_commit: v0.16.0
 _src_path: https://github.com/iT3E/app-repo-template.git
 extra_test_command: ''
 has_image: true
@@ -11,3 +11,4 @@ language: node
 node_format_check: true
 node_lint: true
 node_version: .nvmrc
+privacy_environment: false
