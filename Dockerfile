@@ -1,7 +1,7 @@
 # The model bridge: Node, the Claude Agent SDK at the release that
 # package-lock.json pins, and the bridge. No secret and no config is in the
 # image: the keys and the sign-in of the plan come as env vars at run time.
-FROM docker.io/library/node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4
+FROM docker.io/library/node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818
 
 ARG VERSION=dev
 ARG REVISION=unknown
