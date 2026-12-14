@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.4.8 - 2026-12-14
+
+### Fixed
+
+* Dependency updates: feat(node): update eslint to 10.16.0 (#49)
+
 ## v0.4.7 - 2026-12-14
 
 ### Fixed
