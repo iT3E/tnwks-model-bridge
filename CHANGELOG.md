@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.4.9 - 2026-12-15
+
+### Fixed
+
+* Dependency updates: feat(node): update globals to 17.15.0 (#50)
+
 ## v0.4.8 - 2026-12-14
 
 ### Fixed
