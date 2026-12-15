@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.4.10 - 2026-12-15
+
+### Fixed
+
+* Dependency updates: fix(node): update @anthropic-ai/claude-agent-sdk to 0.3.346 (#47)
+
 ## v0.4.9 - 2026-12-15
 
 ### Fixed
