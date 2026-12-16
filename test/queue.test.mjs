@@ -107,5 +107,8 @@ test("closeAll goes on past a conversation whose end throws", () => {
   const good = busy(r);
   r.closeAll("shutdown");
   assert.equal(good.closed, "shutdown");
-  assert.deepEqual(r.lines.filter((l) => l.event === "close_error").map((l) => l.code), ["ENOTEMPTY"]);
+  assert.deepEqual(
+    r.lines.filter((l) => l.event === "close_error").map((l) => l.code),
+    ["ENOTEMPTY"],
+  );
 });
