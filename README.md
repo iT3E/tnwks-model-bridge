@@ -111,7 +111,9 @@ A gateway entry for a trust domain:
   header and no prompt text, and removes nothing from a prompt.
 - **The limits.** At the limit of live conversations, a new conversation
   ends the one that was idle for the longest time. When each live
-  conversation has a call in work, the bridge answers 529. A second call
+  conversation has a call in work, a new conversation waits for a free
+  slot, first in first out, for up to `BRIDGE_QUEUE_SECONDS` (default
+  120), and gets 529 only when none frees up in that time. A second call
   for a conversation with a call in work gets 409.
 - **A failed turn.** When the engine ends a turn with an error, the bridge
   ends the conversation. At the usage limit of the Claude plan (the engine

@@ -49,6 +49,7 @@ const config = {
   port: number("BRIDGE_PORT", 8080),
   idleMs: number("BRIDGE_IDLE_SECONDS", 900) * 1000,
   callMs: number("BRIDGE_CALL_SECONDS", 300) * 1000,
+  queueMs: number("BRIDGE_QUEUE_SECONDS", 120) * 1000,
   maxConversations: number("BRIDGE_MAX_CONVERSATIONS", 8),
   maxBodyBytes: number("BRIDGE_MAX_BODY_MB", 32) * 1024 * 1024,
   drainMs: number("BRIDGE_DRAIN_SECONDS", 75) * 1000,
@@ -70,6 +71,7 @@ const registry = new Registry({
   maxConversations: config.maxConversations,
   idleMs: config.idleMs,
   callMs: config.callMs,
+  queueMs: config.queueMs,
   stateDir: config.stateDir,
   clientApp,
   log,
@@ -155,10 +157,25 @@ async function handleMessages(req, res, started, work) {
     return reply(res, 409, "invalid_request_error", "bridge: a call of this conversation is in work");
   }
   if (!conversation) {
-    if (!registry.makeRoom()) {
-      done(529, extra);
-      return reply(res, 529, "overloaded_error", "bridge: each live conversation has a call in work");
+    // No free slot: the call waits for one, first in first out, for up to
+    // BRIDGE_QUEUE_SECONDS. A call in work ends after BRIDGE_CALL_SECONDS at
+    // the most, and then its conversation can end for this one.
+    if (!registry.takeRoom()) {
+      const queued = Date.now();
+      const outcome = draining ? "shutdown" : await registry.waitRoom(res);
+      extra.queued_ms = Date.now() - queued;
+      if (outcome === "gone") return done(499, extra);
+      if (outcome === "shutdown") {
+        done(SHUTDOWN_STATUS, extra);
+        return reply(res, SHUTDOWN_STATUS, "overloaded_error", SHUTDOWN_MESSAGE, { connection: "close" });
+      }
+      if (outcome !== "room") {
+        done(529, extra);
+        return reply(res, 529, "overloaded_error", "bridge: each live conversation has a call in work");
+      }
     }
+    // The slot that takeRoom or waitRoom held for this call.
+    registry.claim();
     mode = lastAssistant(body.messages) >= 0 ? "rebuilt" : "new";
     conversation = new Conversation(registry, domain, body);
   }
@@ -224,6 +241,7 @@ const server = http.createServer((req, res) => {
         draining,
         conversations: registry.all.size,
         max_conversations: config.maxConversations,
+        waiting_calls: registry.waiters.length,
         waiting_tool_calls: registry.waitingToolCalls(),
       }),
     );
@@ -248,6 +266,9 @@ server.requestTimeout = 0;
 server.headersTimeout = 60_000;
 
 setInterval(() => registry.sweep(), 15_000).unref();
+// A backstop for the queue: each end of a call or of a conversation also
+// gives its slot to the call that waited longest.
+setInterval(() => registry.pump(), 1000).unref();
 
 let drainTimer = null;
 let drainStarted = 0;
@@ -287,6 +308,8 @@ function drain(signal) {
   if (draining) return;
   draining = true;
   drainStarted = Date.now();
+  // A call that waits for a slot gets the shutdown error at once.
+  registry.refuseWaiting();
   log("drain_start", { signal, in_work: inWork.size, drain_seconds: config.drainMs / 1000 });
   // No new connection. An idle connection closes now; a call that comes on
   // an open one gets the shutdown error.
@@ -304,6 +327,7 @@ server.listen(config.port, config.host, () =>
     domains: keys.map((k) => k.domain),
     max_conversations: config.maxConversations,
     idle_seconds: config.idleMs / 1000,
+    queue_seconds: config.queueMs / 1000,
     drain_seconds: config.drainMs / 1000,
     client_app: clientApp,
   }),
