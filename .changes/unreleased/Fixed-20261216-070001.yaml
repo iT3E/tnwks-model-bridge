@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'An error in the end of one conversation no longer ends the bridge or changes the exit code of the drain: closeAll goes on and logs close_error, and a home that cannot be removed (ENOTEMPTY while an engine still writes in it) logs home_not_removed. A likely cause of the exit code 1 of test_16 in the v0.4.10 image build.'
-time: 2026-12-16T07:00:01.000000000+00:00

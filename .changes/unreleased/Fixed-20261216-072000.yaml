@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'The idle time of a conversation counts from the last call or answer of its caller, not from each message of the engine. The engine sends messages while a tool call of the caller waits, so such a conversation never reached BRIDGE_IDLE_SECONDS; the tool timeout of the engine (BRIDGE_IDLE_SECONDS + 60 s) then made a model call with no caller. In production that was 74 of 76 orphan_model_call lines in 72 h, each one a wasted model call and a later rebuild.'
-time: 2026-12-16T07:20:00.000000000+00:00

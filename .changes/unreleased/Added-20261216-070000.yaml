@@ -1,3 +1,0 @@
-kind: Added
-body: 'A new conversation that finds each live conversation with a call in work waits for a free slot, first in first out, for up to BRIDGE_QUEUE_SECONDS (default 120), instead of an instant 529. Its call line has queued_ms, /health has waiting_calls, and the drain gives each waiting call the shutdown error at once.'
-time: 2026-12-16T07:00:00.000000000+00:00
