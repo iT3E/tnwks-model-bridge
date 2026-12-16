@@ -109,6 +109,7 @@ export class Sink {
     this.status = 200;
     this.inStream = false;
     this.onEnd = onEnd;
+    this.registry = conversation.registry;
     this.headers = { "x-bridge-conversation": conversation.ref, "x-bridge-mode": mode };
     this.timer = setTimeout(() => {
       this.fail(504, "bridge: the model call did not end in time");
@@ -133,6 +134,8 @@ export class Sink {
     this.done = true;
     clearTimeout(this.timer);
     this.onEnd?.(this.status, this.inStream, this.tokens ?? {});
+    // The end of a call can free a slot for a call that waits.
+    if (this.registry) setImmediate(() => this.registry.pump?.());
   }
   finish(message) {
     if (this.done) return;
@@ -170,10 +173,16 @@ export class Sink {
 
 // The live conversations of all trust domains, with the limits.
 export class Registry {
-  constructor({ maxConversations, idleMs, callMs, stateDir, clientApp, log }) {
+  constructor({ maxConversations, idleMs, callMs, queueMs, stateDir, clientApp, log }) {
     this.maxConversations = maxConversations;
     this.idleMs = idleMs;
     this.callMs = callMs;
+    // The calls that wait for a slot, first in first out, for up to queueMs
+    // (BRIDGE_QUEUE_SECONDS), and the slots held for a call that has no
+    // conversation yet.
+    this.queueMs = queueMs ?? 0;
+    this.waiters = [];
+    this.reserved = 0;
     this.stateDir = stateDir;
     this.workDir = join(stateDir, "work");
     this.clientApp = clientApp;
@@ -277,11 +286,60 @@ export class Registry {
   // conversation has a call in work. At the limit it ends the conversation
   // that was idle for the longest time.
   makeRoom() {
-    if (this.all.size < this.maxConversations) return true;
+    if (this.all.size + this.reserved < this.maxConversations) return true;
     const idle = [...this.all].filter((c) => !c.sink).sort((a, b) => a.touched - b.touched);
     if (!idle.length) return false;
     idle[0].close("evicted");
     return true;
+  }
+
+  // A slot for a new conversation at once, held until claim(): only when no
+  // call waits for one, so a new call does not pass the calls that wait.
+  takeRoom() {
+    if (this.waiters.length || !this.makeRoom()) return false;
+    this.reserved += 1;
+    return true;
+  }
+
+  // Waits for a slot for a new conversation, first in first out, for up to
+  // queueMs: "room" (the slot is held until claim()), "full" when the time
+  // is up, "gone" when the caller closed the connection, "shutdown" at the
+  // drain.
+  waitRoom(res) {
+    if (this.queueMs <= 0) return Promise.resolve("full");
+    return new Promise((resolve) => {
+      const waiter = {};
+      waiter.end = (outcome) => {
+        clearTimeout(waiter.timer);
+        res.off("close", waiter.gone);
+        const at = this.waiters.indexOf(waiter);
+        if (at >= 0) this.waiters.splice(at, 1);
+        resolve(outcome);
+      };
+      waiter.gone = () => waiter.end("gone");
+      waiter.timer = setTimeout(() => waiter.end("full"), this.queueMs);
+      res.on("close", waiter.gone);
+      this.waiters.push(waiter);
+      this.pump();
+    });
+  }
+
+  // The call that held a slot now has its conversation.
+  claim() {
+    this.reserved = Math.max(0, this.reserved - 1);
+  }
+
+  // Gives each free slot to the call that waited longest.
+  pump() {
+    while (this.waiters.length && this.makeRoom()) {
+      this.reserved += 1;
+      this.waiters[0].end("room");
+    }
+  }
+
+  // At the drain each call that waits gets the shutdown error.
+  refuseWaiting() {
+    for (const waiter of [...this.waiters]) waiter.end("shutdown");
   }
 
   sweep() {
@@ -307,8 +365,16 @@ export class Registry {
     }
   }
 
+  // Ends each conversation. An error in the end of one stops neither the
+  // others nor the exit of the drain after them.
   closeAll(reason) {
-    for (const c of [...this.all]) c.close(reason);
+    for (const c of [...this.all]) {
+      try {
+        c.close(reason);
+      } catch (error) {
+        this.log("close_error", { conversation: c.ref, kind: error?.name || "Error", code: error?.code ?? null });
+      }
+    }
   }
 
   waitingToolCalls() {
@@ -428,7 +494,6 @@ export class Conversation {
         // An ended conversation waits for the interrupt of its engine
         // (close): what the engine still says then goes nowhere.
         if (this.closed) continue;
-        this.touched = Date.now();
         if (msg.type === "stream_event") {
           if (!msg.parent_tool_use_id) this.onEvent(msg.event);
         } else if (msg.type === "system" && msg.subtype === "init") {
@@ -543,6 +608,12 @@ export class Conversation {
     this.domain.byHistory.set(historyKeyOfHash(this.model, this.systemHash, history), this);
     if (!this.sink) return this.orphan(message);
     this.lastAnswer = { at: Date.now(), notOffered: this.notOffered };
+    // The idle time of a conversation counts from the last call (attach) or
+    // answer of its caller, not from a message of the engine: the engine
+    // sends some while a tool call of the caller waits, which kept such a
+    // conversation from its idle end until the tool timeout of the engine
+    // made a model call with no caller (orphan_model_call).
+    this.touched = this.lastAnswer.at;
     const sink = this.sink;
     this.sink = null;
     sink.finish(message);
@@ -695,6 +766,8 @@ export class Conversation {
     if (this.closed) return;
     this.closed = true;
     this.registry.all.delete(this);
+    // Its slot can go to a call that waits.
+    setImmediate(() => this.registry.pump?.());
     for (const [id, c] of this.domain.byToolUse) if (c === this) this.domain.byToolUse.delete(id);
     for (const [key, c] of this.domain.byHistory) if (c === this) this.domain.byHistory.delete(key);
     // Interrupt the turn before the engine stops. An engine that loses a
@@ -730,7 +803,13 @@ export class Conversation {
     const sink = this.sink;
     this.sink = null;
     sink?.fail(502, `bridge: the conversation ended (${reason})`);
-    rmSync(this.home, { recursive: true, force: true });
+    // An engine that still writes in its home can make the removal fail
+    // (ENOTEMPTY). That must not end the bridge: what is left goes with /tmp.
+    try {
+      rmSync(this.home, { recursive: true, force: true, maxRetries: 2 });
+    } catch (error) {
+      this.log("home_not_removed", { conversation: this.ref, code: error?.code ?? null });
+    }
     this.log("conversation_end", {
       domain: this.domainName,
       conversation: this.ref,

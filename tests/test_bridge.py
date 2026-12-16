@@ -434,8 +434,8 @@ class BridgeTest(unittest.TestCase):
 
     def test_12_529_when_each_conversation_has_a_call_in_work(self):
         """The bridge refuses a new conversation with 529 only when each live
-        conversation has a call in work."""
-        bridge = self.small
+        conversation has a call in work for the whole BRIDGE_QUEUE_SECONDS."""
+        bridge = self.rig.spawn("full", max_conversations=2, BRIDGE_QUEUE_SECONDS="1")
         out = {}
 
         def slow(word):
@@ -457,6 +457,47 @@ class BridgeTest(unittest.TestCase):
             self.ok(out[w], "new")
         after = call(bridge.port, body([user(f"ECHO={mark('BUSY-D')}")], tools=()), key=KEYS["finance"])
         self.ok(after, "new")
+
+    def test_12b_a_new_conversation_waits_for_a_free_slot(self):
+        """When each live conversation has a call in work, a new
+        conversation waits for a free slot (BRIDGE_QUEUE_SECONDS) and starts
+        when a call ends: the caller gets its answer, not 529, and the log
+        line of its call has the time it waited."""
+        bridge = self.rig.spawn("queue", max_conversations=1, BRIDGE_QUEUE_SECONDS="60")
+        out = {}
+        busy = mark("QUEUE-BUSY")
+
+        def slow():
+            out["busy"] = call(bridge.port, body([user(f"DELAY=4 ECHO={busy}")], tools=()), key=KEYS["finance"])
+
+        thread = threading.Thread(target=slow)
+        thread.start()
+        self.wait_for_mock(busy)
+        waited = mark("QUEUE-WAIT")
+        res = call(bridge.port, body([user(f"ECHO={waited}")], tools=()), key=KEYS["finance"])
+        thread.join()
+        self.ok(out["busy"], "new")
+        self.ok(res, "new")
+        self.assertIn(f"ECHO-{waited}", res.body["content"][0]["text"])
+        queued = [line for line in bridge.log_lines() if line.get("event") == "call" and "queued_ms" in line]
+        self.assertEqual([line["status"] for line in queued], [200])
+        self.assertGreater(queued[0]["queued_ms"], 500)
+
+    def test_12c_a_conversation_whose_tool_call_waits_ends_when_idle(self):
+        """A conversation whose tool call waits for a caller that does not
+        come back ends at BRIDGE_IDLE_SECONDS with the reason idle: what the
+        engine sends while the tool call waits is no use of the caller, so
+        the tool timeout of the engine never makes a model call with no
+        caller."""
+        bridge = self.rig.spawn("idle-tool", BRIDGE_IDLE_SECONDS="2")
+        first = call(bridge.port, body([user(f"TOOL=get_weather ECHO={mark('IDLE-TOOL')}")]), key=KEYS["main"])
+        msg = self.ok(first, "new")
+        self.assertEqual(msg["stop_reason"], "tool_use")
+        deadline = time.time() + 45
+        while time.time() < deadline and not self.ended(bridge, first.conversation):
+            time.sleep(0.5)
+        self.assertEqual(self.ended(bridge, first.conversation), ["idle"])
+        self.assertEqual([line for line in bridge.log_lines() if line.get("event") == "orphan_model_call"], [])
 
     @unittest.skipUnless(os.environ.get("IMAGE_REF"), "the image test only")
     def test_13_the_image_runs_with_a_read_only_root(self):
