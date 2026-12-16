@@ -494,7 +494,6 @@ export class Conversation {
         // An ended conversation waits for the interrupt of its engine
         // (close): what the engine still says then goes nowhere.
         if (this.closed) continue;
-        this.touched = Date.now();
         if (msg.type === "stream_event") {
           if (!msg.parent_tool_use_id) this.onEvent(msg.event);
         } else if (msg.type === "system" && msg.subtype === "init") {
@@ -609,6 +608,12 @@ export class Conversation {
     this.domain.byHistory.set(historyKeyOfHash(this.model, this.systemHash, history), this);
     if (!this.sink) return this.orphan(message);
     this.lastAnswer = { at: Date.now(), notOffered: this.notOffered };
+    // The idle time of a conversation counts from the last call (attach) or
+    // answer of its caller, not from a message of the engine: the engine
+    // sends some while a tool call of the caller waits, which kept such a
+    // conversation from its idle end until the tool timeout of the engine
+    // made a model call with no caller (orphan_model_call).
+    this.touched = this.lastAnswer.at;
     const sink = this.sink;
     this.sink = null;
     sink.finish(message);

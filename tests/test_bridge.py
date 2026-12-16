@@ -483,6 +483,22 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual([line["status"] for line in queued], [200])
         self.assertGreater(queued[0]["queued_ms"], 500)
 
+    def test_12c_a_conversation_whose_tool_call_waits_ends_when_idle(self):
+        """A conversation whose tool call waits for a caller that does not
+        come back ends at BRIDGE_IDLE_SECONDS with the reason idle: what the
+        engine sends while the tool call waits is no use of the caller, so
+        the tool timeout of the engine never makes a model call with no
+        caller."""
+        bridge = self.rig.spawn("idle-tool", BRIDGE_IDLE_SECONDS="2")
+        first = call(bridge.port, body([user(f"TOOL=get_weather ECHO={mark('IDLE-TOOL')}")]), key=KEYS["main"])
+        msg = self.ok(first, "new")
+        self.assertEqual(msg["stop_reason"], "tool_use")
+        deadline = time.time() + 45
+        while time.time() < deadline and not self.ended(bridge, first.conversation):
+            time.sleep(0.5)
+        self.assertEqual(self.ended(bridge, first.conversation), ["idle"])
+        self.assertEqual([line for line in bridge.log_lines() if line.get("event") == "orphan_model_call"], [])
+
     @unittest.skipUnless(os.environ.get("IMAGE_REF"), "the image test only")
     def test_13_the_image_runs_with_a_read_only_root(self):
         """The container runs with a read-only root file system, as a user
