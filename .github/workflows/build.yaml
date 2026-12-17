@@ -30,7 +30,7 @@ jobs:
     name: node
     permissions:
       contents: read
-    uses: iT3E/github-workflows/.github/workflows/node.yaml@c2af275d0d2100696ec2f2f78c220595cba6a46b # v1.14.0
+    uses: iT3E/github-workflows/.github/workflows/node.yaml@815395f0134e8420cfba7e023ff02d7f22c1bb93 # v1.15.0
     with:
       node-version-file: .nvmrc
       lint: true
@@ -42,7 +42,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: iT3E/github-workflows/.github/workflows/image.yaml@c2af275d0d2100696ec2f2f78c220595cba6a46b # v1.14.0
+    uses: iT3E/github-workflows/.github/workflows/image.yaml@815395f0134e8420cfba7e023ff02d7f22c1bb93 # v1.15.0
     with:
       push-main: false
       privacy-gate: history
