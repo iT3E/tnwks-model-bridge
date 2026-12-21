@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.6.2 - 2026-12-21
+
+### Fixed
+
+* Dependency updates: fix(node): update prettier to 3.10.3 (#64)
+
 ## v0.6.1 - 2026-12-21
 
 ### Fixed
