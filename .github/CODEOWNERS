@@ -12,7 +12,6 @@
 **/.gitattributes @iT3E
 /.betterleaks.toml @iT3E
 /bin/privacy-check @iT3E
-/Dockerfile @iT3E
 
 # optional_paths: the prompt files, in any folder.
 **/CLAUDE.md @iT3E

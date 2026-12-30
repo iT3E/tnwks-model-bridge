@@ -16,8 +16,6 @@ paths = [
   ".betterleaks.toml",
   # The rules of the secret scan, and the privacy check.
   "bin/privacy-check",
-  # What the image is: its build.
-  "Dockerfile",
 ]
 # The prompt files that OpenClaw and Claude Code inject, in any folder.
 optional_paths = [
